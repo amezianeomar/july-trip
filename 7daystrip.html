@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Morocco Road Trip Financial Blueprint (July 2026)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    
+    <!-- Chosen Palette: Moroccan Warmth. Backgrounds: stone-50, stone-100. Primary text: stone-800. Accents: sky-500 (coast), yellow-500 (sun/medina), orange-500 (terracotta), emerald-500 (mint tea). -->
+    
+    <!-- Application Structure Plan: 
+         - **Header**: Contains the global currency toggle (MAD/GBP) fixed at the top for universal context switching.
+         - **Hero Section**: Introduces the trip parameters and immediately displays the Grand Total, solving the primary user goal (knowing the final cost).
+         - **Dashboard Layout (Grid)**: 
+            - Left/Top: Visual Overview (Doughnut Chart) for an immediate sense of proportional spending.
+            - Right/Bottom: The Interactive Itinerary & Deep Dive Itemization. Uses interactive cards that expand/highlight when clicked, allowing users to explore exact costs and contexts without overwhelming them with a massive table initially.
+         - **Reasoning**: A dashboard approach allows users to see the macro (chart, totals) and micro (specific toll costs, food budgets) simultaneously. The global toggle empowers the user to view all data in their preferred context instantly.
+    -->
+    
+    <!-- Visualization & Content Choices: 
+         - **Total Budget**: Goal: Inform -> Method: Large dynamic text element -> Interaction: Changes with currency toggle -> Justification: The most critical piece of info.
+         - **Expense Breakdown**: Goal: Compare -> Method: Chart.js Doughnut Chart -> Interaction: Hover for tooltips, clicks highlight specific detail cards -> Justification: Best for showing parts of a whole (budget categories). NO SVG.
+         - **Route/Itinerary**: Goal: Organize -> Method: CSS-styled timeline -> Interaction: Scrollable -> Justification: Shows spatial/temporal flow cleanly without needing SVGs or complex maps.
+         - **Detailed Costs**: Goal: Inform/Organize -> Method: Structured Grid Cards -> Interaction: Dynamic value updates -> Justification: Breaks down complex data into digestible, thematic chunks.
+    -->
+
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. HTML/CSS and Unicode used for all visual iconography and structure. -->
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #fafaf9; /* stone-50 */
+            color: #292524; /* stone-800 */
+        }
+        h1, h2, h3, .serif-font {
+            font-family: 'Playfair Display', serif;
+        }
+        
+        /* Mandatory Chart Container Styling */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 450px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 350px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+
+        /* Custom Timeline styling (No SVG) */
+        .timeline-container {
+            padding-left: 1.5rem;
+            border-left: 2px dashed #d6d3d1; /* stone-300 */
+            margin-left: 0.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .timeline-item {
+            position: relative;
+            padding-left: 1rem;
+        }
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: -0.6rem;
+            top: 0.3rem;
+            width: 0.75rem;
+            height: 0.75rem;
+            border-radius: 50%;
+            background-color: #f97316; /* default orange-500 */
+            box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.04);
+        }
+        .timeline-item.marker-stone::before { background-color: #a8a29e; }
+        .timeline-item.marker-yellow::before { background-color: #f59e0b; }
+        .timeline-item.marker-sky::before { background-color: #0ea5e9; }
+
+        /* Smooth transitions */
+        .transition-all-smooth {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* Mobile-first adjustments (iPhone-friendly) */
+        .item-card { touch-action: manipulation; }
+        .item-card .p-5 { padding: 1rem !important; }
+        .chart-container canvas { width: 100% !important; height: 100% !important; }
+
+        @media (max-width: 639px) {
+            h1 { font-size: 1.5rem; line-height: 1.15; }
+            #grand-total-display { font-size: 2.25rem; }
+            .chart-container { height: 260px; }
+            .timeline-container { margin-left: 0; padding-left: 1rem; }
+            .item-card .p-5 { padding: 0.9rem !important; }
+            .serif-font { font-weight: 600; }
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-orange-200 selection:text-orange-900">
+
+    <!-- Sticky Header & Controls -->
+    <header class="sticky top-0 z-50 bg-white/80 backdrop-blur-sm border-b border-stone-200 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <span class="text-2xl">🇲🇦</span>
+                <span class="font-semibold text-lg tracking-tight hidden sm:block">Morocco 2026 Logistics</span>
+            </div>
+            <div class="flex items-center gap-3 bg-stone-100 p-1 rounded-full border border-stone-200">
+                <button id="btn-mad" class="currency-btn active-currency px-4 py-1.5 rounded-full text-sm font-medium transition-all-smooth bg-white shadow-sm text-stone-800" onclick="setCurrency('MAD')">
+                    MAD (DH)
+                </button>
+                <button id="btn-gbp" class="currency-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all-smooth text-stone-500 hover:text-stone-800" onclick="setCurrency('GBP')">
+                    GBP (£)
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+        
+        <!-- Hero / Overview Section -->
+        <section class="mb-12 text-center md:text-left flex flex-col md:flex-row gap-8 items-center justify-between bg-white p-8 rounded-3xl shadow-sm border border-stone-100">
+            <div class="max-w-2xl">
+                <h1 class="text-4xl md:text-5xl font-bold text-stone-900 mb-4 leading-tight">Financial Blueprint:<br>7-Day Moroccan Road Trip</h1>
+                <p class="text-stone-600 text-lg mb-6">
+                    A precise, researched budget for two travelers journeying through Morocco in mid-July 2026. This comprehensive overview captures all essential costs from Tangier to Agadir and back to Casablanca, explicitly excluding international airfare.
+                </p>
+                <div class="flex flex-wrap justify-center md:justify-start gap-4 text-sm font-medium text-stone-500">
+                    <span class="bg-stone-100 px-3 py-1 rounded-md">📅 Mid-July 2026</span>
+                    <span class="bg-stone-100 px-3 py-1 rounded-md">👥 2 Travelers</span>
+                    <span class="bg-stone-100 px-3 py-1 rounded-md">🌙 6 Nights, 7 Days</span>
+                    <span class="bg-stone-100 px-3 py-1 rounded-md">🚗 ~2,200 km Route</span>
+                </div>
+            </div>
+            <div class="text-center bg-orange-50 p-8 rounded-2xl border border-orange-100 w-full md:w-auto">
+                <p class="text-orange-800 text-sm font-bold uppercase tracking-wider mb-2">Estimated Grand Total</p>
+                <h2 id="grand-total-display" class="text-5xl md:text-6xl font-bold text-orange-600 serif-font">--</h2>
+                <p class="text-orange-700/70 text-xs mt-2 font-medium">Excludes Flights & Personal Shopping</p>
+            </div>
+        </section>
+
+        <!-- Main Dashboard Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+            <!-- Left Column: Visualization & Route -->
+            <div class="lg:col-span-5 space-y-8">
+                
+                <!-- Chart Section -->
+                <section class="bg-white p-6 rounded-3xl shadow-sm border border-stone-100">
+                    <h3 class="text-xl font-bold mb-2 serif-font">Expense Distribution</h3>
+                    <p class="text-sm text-stone-500 mb-6">
+                        This interactive visualization breaks down the total budget into four core categories. It reveals that transportation and dining constitute significant portions of the road trip budget. Hover over the segments to view exact figures in your selected currency.
+                    </p>
+                    
+                    <!-- MANDATORY CHART CONTAINER -->
+                    <div class="chart-container">
+                        <canvas id="budgetChart"></canvas>
+                    </div>
+                </section>
+
+                <!-- Route Timeline Section -->
+                <section class="bg-white p-6 rounded-3xl shadow-sm border border-stone-100">
+                    <h3 class="text-xl font-bold mb-2 serif-font">The Journey Flow</h3>
+                    <p class="text-sm text-stone-500 mb-6">
+                        The ~2,200 km route dictating the fuel and toll estimations. Starting in the north and traversing the coast, mountains, and southern beaches before returning to Casablanca.
+                    </p>
+                    <div class="space-y-4 timeline-container mt-4">
+                        <div class="timeline-item">
+                            <p class="text-sm font-semibold text-stone-800">Tangier (Start & Base for 2 nights)</p>
+                            <p class="text-xs text-stone-500">Pick up automatic rental car.</p>
+                        </div>
+                        <div class="timeline-item marker-stone">
+                            <p class="text-sm text-stone-600">Chefchaouen ➡️ Tangier (Day trip)</p>
+                        </div>
+                        <div class="timeline-item marker-stone">
+                            <p class="text-sm text-stone-600">Rabat ➡️ Casablanca (Transit)</p>
+                        </div>
+                        <div class="timeline-item marker-yellow">
+                            <p class="text-sm font-semibold text-stone-800">Marrakech (1 night)</p>
+                            <p class="text-xs text-stone-500">Includes Ourika valley detour.</p>
+                        </div>
+                        <div class="timeline-item marker-sky">
+                            <p class="text-sm font-semibold text-stone-800">Essaouira (1 night)</p>
+                        </div>
+                        <div class="timeline-item marker-sky">
+                            <p class="text-sm font-semibold text-stone-800">Imsouane ➡️ Taghazout/Agadir (2 nights)</p>
+                        </div>
+                        <div class="timeline-item">
+                            <p class="text-sm font-semibold text-stone-800">Casablanca (End)</p>
+                            <p class="text-xs text-stone-500">Drop off vehicle.</p>
+                        </div>
+                    </div>
+                </section>
+
+            </div>
+
+            <!-- Right Column: Itemized Breakdown -->
+            <div class="lg:col-span-7 space-y-6" id="itemized-list">
+                
+                <section>
+                    <h3 class="text-2xl font-bold mb-2 serif-font">Itemized Financial Breakdown</h3>
+                    <p class="text-sm text-stone-500 mb-6">
+                        Explore the detailed costs researched for this specific mid-July timeframe. Values are based on current market rates, including high-season premiums for coastal accommodation and automatic vehicle surcharges. Prices update dynamically based on your currency selection.
+                    </p>
+                </section>
+
+                <!-- Dynamic Content Will Be Injected Here via JavaScript -->
+                
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="mt-16 border-t border-stone-200 py-8 bg-stone-100 text-center text-stone-500 text-sm">
+        <p>Research calculated for July 2026 scenarios. Currency rates subject to market fluctuations (Calculated at approx 1 GBP = 12.5 MAD).</p>
+    </footer>
+
+    <!-- JavaScript Application Logic -->
+    <script>
+        // --- 1. Data Management ---
+        const exchangeRateToGBP = 0.08; // 1 MAD = 0.08 GBP (12.5 MAD = 1 GBP)
+
+        // Structured data representing the source report's findings
+        const reportData = [
+            {
+                id: 'transport',
+                title: 'Transportation',
+                icon: '🚗',
+                color: '#0ea5e9', // Sky blue
+                totalMAD: 6355,
+                items: [
+                    { 
+                        name: 'Car Rental (7 Days)', 
+                        costMAD: 4000, 
+                        details: 'Rate for an automatic vehicle (e.g., Dacia Sandero Automatique or similar SUV/Sedan). Includes Tangier pickup, Casablanca one-way drop-off fee, and standard basic insurance.'
+                    },
+                    { 
+                        name: 'Fuel Costs', 
+                        costMAD: 2000, 
+                        details: 'Estimated for ~2,200 km strict route at approx 14 MAD/liter, assuming 6.5L/100km efficiency.'
+                    },
+                    { 
+                        name: 'Highway Tolls', 
+                        costMAD: 355, 
+                        details: 'Autoroute du Maroc fees calculated for tolled segments: Tangier-Rabat, Rabat-Casa, Casa-Marrakech, and Marrakech-Agadir.'
+                    }
+                ]
+            },
+            {
+                id: 'accommodation',
+                title: 'Accommodation (6 Nights)',
+                icon: '🛏️',
+                color: '#eab308', // Yellow/Ochre
+                totalMAD: 4700,
+                items: [
+                    { 
+                        name: 'Tangier (2 Nights)', 
+                        costMAD: 1000, 
+                        details: 'Lodging is secured and covered by external parameters.'
+                    },
+                    { 
+                        name: 'Marrakech (1 Night)', 
+                        costMAD: 1500, 
+                        details: 'July pricing for a high-quality, authentic Riad located in or immediately near the Medina.'
+                    },
+                    { 
+                        name: 'Essaouira (1 Night)', 
+                        costMAD: 800, 
+                        details: 'Pricing for a highly-rated, charming coastal guest house.'
+                    },
+                    { 
+                        name: 'Taghazout / Agadir (2 Nights)', 
+                        costMAD: 2400, 
+                        details: 'Combined pricing for two nights in a beautiful, premium local guest house.'
+                    }
+                ]
+            },
+            {
+                id: 'activities',
+                title: 'Activities',
+                icon: '🎈',
+                color: '#f97316', // Orange/Terracotta
+                totalMAD: 4100,
+                items: [
+                    { 
+                        name: 'Hot Air Balloon (Marrakech)', 
+                        costMAD: 4100, 
+                        details: 'Exact current price for a standard sunrise hot air balloon flight for two people over the desert/Atlas foothills (~2,050 MAD per person).'
+                    }
+                ]
+            },
+            {
+                id: 'food',
+                title: 'Food & Drinks',
+                icon: '🍽️',
+                color: '#10b981', // Emerald/Mint
+                totalMAD: 5550,
+                items: [
+                    { 
+                        name: 'Fancy Dining (2 Nights)', 
+                        costMAD: 3000, 
+                        details: 'Budget for two high-end, premium dinners including alcoholic drinks (luxury restaurants or beach clubs in Tangier and Marrakech).'
+                    },
+                    { 
+                        name: 'Local Eating (Remainder)', 
+                        costMAD: 2550, 
+                        details: '4 nights of dinners + all 7 days of lunches. Designed for eating strictly like locals (street food, local snacks, traditional neighborhood cafes).'
+                    }
+                ]
+            }
+        ];
+
+        // --- 2. State Management ---
+        let currentCurrency = 'MAD'; // 'MAD' or 'GBP'
+        let myChart = null;
+
+        // --- 3. Utility Functions ---
+        function formatCurrency(amountMAD) {
+            if (currentCurrency === 'GBP') {
+                const gbpVal = amountMAD * exchangeRateToGBP;
+                return new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 }).format(gbpVal);
+            } else {
+                return new Intl.NumberFormat('fr-MA', { style: 'currency', currency: 'MAD', maximumFractionDigits: 0 }).format(amountMAD);
+            }
+        }
+
+        // --- 4. UI Rendering Functions ---
+        function renderGrandTotal() {
+            const grandTotalMAD = reportData.reduce((sum, cat) => sum + cat.totalMAD, 0);
+            document.getElementById('grand-total-display').innerText = formatCurrency(grandTotalMAD);
+        }
+
+        function renderItemizedList() {
+            const container = document.getElementById('itemized-list');
+            
+            // Keep the introductory text, remove old cards
+            const introHTML = `
+                <section>
+                    <h3 class="text-2xl font-bold mb-2 serif-font">Itemized Financial Breakdown</h3>
+                    <p class="text-sm text-stone-500 mb-6">
+                        Explore the detailed costs researched for this specific mid-July timeframe. Values are based on current market rates, including high-season premiums for coastal accommodation and automatic vehicle surcharges. Prices update dynamically based on your currency selection.
+                    </p>
+                </section>
+            `;
+
+            let cardsHTML = '';
+
+                reportData.forEach(category => {
+                let itemsHTML = category.items.map(item => `
+                    <div class="flex justify-between items-start py-3 border-b border-stone-100 last:border-0 group">
+                        <div class="pr-4">
+                            <h5 class="font-semibold text-stone-800 text-sm group-hover:text-orange-600 transition-colors">${item.name}</h5>
+                            <p class="text-xs text-stone-500 mt-1 leading-relaxed">${item.details}</p>
+                        </div>
+                        <div class="font-bold text-stone-700 whitespace-nowrap text-sm mt-0.5">
+                            ${formatCurrency(item.costMAD)}
+                        </div>
+                    </div>
+                `).join('');
+
+                cardsHTML += `
+                    <article class="item-card bg-white rounded-2xl shadow-sm border-l-4 overflow-hidden transition-all-smooth hover:shadow-md" style="border-left-color: ${category.color}">
+                        <div class="p-5 sm:p-6 bg-stone-50/50 flex justify-between items-center border-b border-stone-100">
+                            <div class="flex items-center gap-3">
+                                <span class="text-2xl bg-white w-10 h-10 flex items-center justify-center rounded-full shadow-sm">${category.icon}</span>
+                                <h4 class="text-lg font-bold text-stone-800 serif-font">${category.title}</h4>
+                            </div>
+                            <div class="text-lg font-bold" style="color: ${category.color}">
+                                ${formatCurrency(category.totalMAD)}
+                            </div>
+                        </div>
+                        <div class="p-5 sm:p-6 bg-white">
+                            ${itemsHTML}
+                        </div>
+                    </article>
+                `;
+            });
+
+            container.innerHTML = introHTML + cardsHTML;
+        }
+
+        function initChart() {
+            const ctx = document.getElementById('budgetChart').getContext('2d');
+            
+            const labels = reportData.map(d => d.title);
+            const dataMAD = reportData.map(d => d.totalMAD);
+            const bgColors = reportData.map(d => d.color);
+
+            const legendVisible = window.innerWidth >= 640;
+            const config = {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: dataMAD, // Initially MAD, will be formatted in tooltip
+                        backgroundColor: bgColors,
+                        borderWidth: 2,
+                        borderColor: '#ffffff',
+                        hoverOffset: 10
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false, // CRITICAL for chart container constraints
+                    cutout: '65%',
+                    plugins: {
+                        legend: {
+                            display: legendVisible,
+                            position: 'bottom',
+                            labels: {
+                                padding: 12,
+                                font: { family: "'Inter', sans-serif", size: 12 },
+                                color: '#57534e'
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: '#292524',
+                            titleFont: { family: "'Inter', sans-serif", size: 14 },
+                            bodyFont: { family: "'Inter', sans-serif", size: 14, weight: 'bold' },
+                            padding: 12,
+                            cornerRadius: 8,
+                            callbacks: {
+                                label: function(context) {
+                                    // Fetch the original MAD value from our array to calculate correctly based on state
+                                    const rawMAD = reportData[context.dataIndex].totalMAD;
+                                    return ` ${formatCurrency(rawMAD)}`;
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+
+            myChart = new Chart(ctx, config);
+
+            // Keep chart responsive to viewport changes (especially narrow mobile widths)
+            let resizeTimeout = null;
+            window.addEventListener('resize', () => {
+                clearTimeout(resizeTimeout);
+                resizeTimeout = setTimeout(() => {
+                    if (!myChart) return;
+                    myChart.options.plugins.legend.display = window.innerWidth >= 640;
+                    myChart.resize();
+                }, 120);
+            });
+        }
+
+        function updateChartTooltips() {
+            // Chart.js tooltips format dynamically via the callback, 
+            // but we need to trigger an update so if a tooltip is open, it reflects the change.
+            if(myChart) {
+                myChart.update();
+            }
+        }
+
+        // --- 5. Interaction Handlers ---
+        window.setCurrency = function(currencyCode) {
+            currentCurrency = currencyCode;
+            
+            // Update UI buttons
+            document.getElementById('btn-mad').className = `currency-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all-smooth border border-transparent ${currencyCode === 'MAD' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-500 hover:text-stone-800'}`;
+            
+            document.getElementById('btn-gbp').className = `currency-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all-smooth border border-transparent ${currencyCode === 'GBP' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-500 hover:text-stone-800'}`;
+
+            // Re-render Data views
+            renderGrandTotal();
+            renderItemizedList();
+            updateChartTooltips();
+        };
+
+        // --- 6. Initialization ---
+        window.addEventListener('DOMContentLoaded', () => {
+            renderGrandTotal();
+            renderItemizedList();
+            initChart();
+        });
+
+    </script>
+</body>
+</html>
